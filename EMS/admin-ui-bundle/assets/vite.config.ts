@@ -1,5 +1,5 @@
 import inject from '@rollup/plugin-inject'
-import { defineConfig } from 'vite'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import liveReload from 'vite-plugin-live-reload'
 import { resolve } from 'path'
 
@@ -76,6 +76,9 @@ export default defineConfig({
         hmr: true,
         watch: {
             usePolling: true
+        },
+        fs: {
+            allow: [searchForWorkspaceRoot(process.cwd()), resolve('../../../packages')]
         }
     }
 })

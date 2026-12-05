@@ -1,0 +1,32 @@
+.ems-table-sort {
+    font-weight: inherit;
+    white-space: nowrap;
+}
+
+.ems-table-sort::after {
+    content: '\2195';
+    display: inline-block;
+    margin-inline-start: 0.35em;
+    opacity: 0.35;
+}
+
+[aria-sort='ascending'] > .ems-table-sort::after {
+    content: '\2191';
+    opacity: 1;
+}
+
+[aria-sort='descending'] > .ems-table-sort::after {
+    content: '\2193';
+    opacity: 1;
+}
+
+.ems-table-select {
+    width: 1%;
+}
+
+.ems-table-sticky thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--bs-body-bg, #fff);
+}

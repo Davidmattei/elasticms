@@ -151,6 +151,15 @@ Integration in admin, alongside the existing code:
 - Also call `initTables(element)` after `Core.load(element)` (for modals and ajax content).
 - Verify via the Vite dev server, not via `npm run build`.
 
+**As built:**
+- `packages/table/src/`: `index.js` (`initTables`, which also accepts the table element itself as root), `EmsTable.js`, `compare.js` (sort/search/pagination helpers), `table.css` (sort arrows via `aria-sort`, optional `.ems-table-sticky` on the table).
+- API on `element.emsTable`: `state`, `selection`, `rows`, `goTo()`, `setPageSize()`, `search()`, `sort(key, direction?)`, `select(ids, selected)`, `clearSelection()`, `draw()`, `destroy()`. Events (bubbling): `ems-table:draw` (`detail: {table, page, size, sort, direction, search, total, pageCount}`) and `ems-table:selection` (`detail: {table, selection}`).
+- On init the server-rendered rows are kept (same DOM nodes), so other admin plugins that already bound to them keep working. The body is only rendered when the `tbody` is empty (custom markup via `ems_table_payload`).
+- "Select all" selects the rows of the current page. The selection persists across pages, searches and sorts.
+- String sorting uses `Intl.Collator` (`numeric`, `sensitivity: 'base'`), the JS equivalent of `strnatcasecmp`. Edge cases (accents, punctuation) can differ slightly from PHP.
+- Tests: vitest + jsdom (`npm test` in `packages/table`). `EmsTable.test.js` uses the PHP snapshot `EMS/table-bundle/tests/Resources/snapshots/table.html` as its fixture, so the Twig markup and the JS are tested as one contract.
+- Admin-ui: `"@elasticms/table": "file:../../../packages/table"` (no root `package.json`/workspace). Plugin `src/core/plugins/emsTable.js` runs `Core.load(tbody)` after each draw, like `datatable.js`. `vite.config.ts` gets `server.fs.allow` for `../../../packages`. The `RUN_ADMIN_UI_NPM` Docker command in the `Makefile` now mounts the repo root (workdir `EMS/admin-ui-bundle/assets`), so `packages/` is reachable inside the container.
+
 ## Phase 3 — Try it out in admin (alongside the old implementation)
 1. Demo dashboard `demo/skeleton/template_ems/dashboard/table_demo.twig` with an array table (e.g. from `emsco_search` results → `|map` to rows), so everything can be tested from Twig without touching core code.
 2. Demo config: register the dashboard in `demo/configs/admin/dashboard` (like the existing dashboards).

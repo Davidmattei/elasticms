@@ -3,6 +3,7 @@ import Choice from './plugins/choice'
 import Collection from './plugins/collection'
 import Datatable from './plugins/datatable'
 import Datetime from './plugins/datetime'
+import EmsTable from './plugins/emsTable'
 import File from './plugins/file'
 import Form from './plugins/form'
 import Iframe from './plugins/iframe'
@@ -43,6 +44,7 @@ class Core {
             new Collection(),
             new Datatable(),
             new Datetime(),
+            new EmsTable(),
             new File(),
             new Form(),
             new Iframe(),
