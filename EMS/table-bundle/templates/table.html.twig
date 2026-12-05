@@ -1,0 +1,66 @@
+<div id="{{ table.id }}" class="ems-table" data-ems-table="{{ table.payload }}">
+    {%~ if table.searchable or table.pageSizes|length > 1 %}
+    <div class="ems-table-toolbar d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2" data-ems-table-toolbar hidden>
+        {%~ if table.pageSizes|length > 1 %}
+        <label class="d-flex align-items-center gap-2 mb-0">
+            <span>{{ table.labels.page_size }}</span>
+            <select class="form-select form-select-sm w-auto" data-ems-table-page-size>
+                {%~ for size in table.pageSizes %}
+                <option value="{{ size }}"{{ size == table.pageSize ? ' selected' }}>{{ size }}</option>
+                {%~ endfor %}
+            </select>
+        </label>
+        {%~ endif %}
+        {%~ if table.searchable %}
+        <input type="search" class="form-control form-control-sm w-auto" placeholder="{{ table.labels.search }}" aria-label="{{ table.labels.search }}" aria-controls="{{ table.id }}-table" data-ems-table-search>
+        {%~ endif %}
+    </div>
+    {%~ endif %}
+    <div class="table-responsive">
+        <table id="{{ table.id }}-table"{% for name, value in table.attr %} {{ name|e('html_attr') }}="{{ value }}"{% endfor %}>
+            <thead>
+                <tr>
+                    {%~ if table.selectable %}
+                    <th scope="col" class="ems-table-select">
+                        <input type="checkbox" class="form-check-input" aria-label="{{ table.labels.select_all }}" data-ems-table-select-all>
+                    </th>
+                    {%~ endif %}
+                    {%~ for column in table.columns %}
+                    <th scope="col"{% if column.class %} class="{{ column.class }}"{% endif %}{% if column.sorted %} aria-sort="{{ column.sorted == 'asc' ? 'ascending' : 'descending' }}"{% endif %}>
+                        {%~ if column.sortable %}
+                        <button type="button" class="ems-table-sort btn btn-link p-0 text-reset text-decoration-none" data-ems-table-sort="{{ column.key }}">{{ column.label }}</button>
+                        {%~ else %}
+                        {{ column.label }}
+                        {%~ endif %}
+                    </th>
+                    {%~ endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {%~ for row in table.rows %}
+                <tr data-ems-table-row="{{ row.id }}">
+                    {%~ if table.selectable %}
+                    <td class="ems-table-select">
+                        <input type="checkbox" class="form-check-input" value="{{ row.id }}" aria-label="{{ table.labels.select_row }}" data-ems-table-select>
+                    </td>
+                    {%~ endif %}
+                    {%~ for cell in row.cells %}
+                    {%~ set column = table.columns[loop.index0] %}
+                    <td{% if column.class %} class="{{ column.class }}"{% endif %}>{{ cell|raw }}</td>
+                    {%~ endfor %}
+                </tr>
+                {%~ else %}
+                <tr class="ems-table-empty">
+                    <td colspan="{{ table.columns|length + (table.selectable ? 1 : 0) }}" class="text-center text-body-secondary">{{ table.labels.info_empty }}</td>
+                </tr>
+                {%~ endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="ems-table-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="ems-table-info text-body-secondary" aria-live="polite" data-ems-table-info>{{ table.info }}</div>
+        <nav aria-label="{{ table.labels.pagination }}" data-ems-table-pagination hidden>
+            <ul class="pagination pagination-sm mb-0"></ul>
+        </nav>
+    </div>
+</div>

@@ -258,7 +258,8 @@
             "APP_DEBUG=1 php elasticms-admin/bin/console lint:twig @EMSCommonBundle --show-deprecations",
             "APP_DEBUG=1 php elasticms-admin/bin/console lint:twig @EMSCoreBundle --show-deprecations",
             "APP_DEBUG=1 php elasticms-admin/bin/console lint:twig @EMSFormBundle --show-deprecations",
-            "APP_DEBUG=1 php elasticms-admin/bin/console lint:twig @EMSSubmissionBundle --show-deprecations"
+            "APP_DEBUG=1 php elasticms-admin/bin/console lint:twig @EMSSubmissionBundle --show-deprecations",
+            "APP_DEBUG=1 php elasticms-admin/bin/console lint:twig @EMSTableBundle --show-deprecations"
         ],
         "lint-twig-demo": [
             "APP_DEBUG=1 php elasticms-admin/bin/console lint:twig demo/skeleton/template_ems --show-deprecations",

@@ -113,6 +113,17 @@ Namespace `EMS\TableBundle\`:
    - Translations in `translations/emstable+intl-icu.*` (en, fr, nl, de).
 4. **Tests** (`EMS/table-bundle/tests/`, namespace `EMS\TableBundle\Tests\`): config resolving, ArrayDataSource (sort/search/paging), Twig render snapshot.
 
+**As built** (additions and decisions made during implementation):
+- Extra table options: `pageSizes` (default `[10, 25, 50, 100]`, `pageSize` is always added), `rowId` (column key used as row id for selection, default the row index). `sort` is `{key, direction}`, and `key` must be a sortable column. `source` only accepts `{type: 'array'}`.
+- Extra column options: `dateFormat` (PHP date format), `block` (render one block of `template`, e.g. `{template: _self, block: 'name_cell'}`), `class` (on `th` and `td`). Columns may also be a plain string (`'name'`). The label defaults to the humanized key. The formats are `date`, `datetime`, `bool` and `bytes`.
+- `ColumnFormatterInterface` is not built yet. The formats are a closed enum (`Table\ColumnFormat`), so it can be added later without a BC break.
+- Sorting: strings are compared naturally and case-insensitively (`strnatcasecmp`), dates as timestamps, `null` last when ascending, and ties keep their original order. Search is case-insensitive on the formatted text of the searchable columns (bool columns are not searched). The JS in phase 2 must match these rules.
+- Payload `v: 1`: `columns`, `rows[{id, cells (html), sort, search}]` (all rows, in their original order), `pageSize(s)`, `searchable`, `selectable`, `sort`, `labels`. The labels keep `{from}`, `{to}`, `{total}` and `{max}` as placeholders, which the server and the JS fill in.
+- `Render\TableRenderer` builds the view and the payload, so the phase 4 controller can reuse it. `Twig\TableExtension` uses `#[AsTwigFunction]`.
+- Template: the toolbar (search, page size) and pagination are rendered with `hidden`, and the JS shows them. Without JS you get the table, the first page and the info text.
+- Translations come from the optional `translator`, with English defaults in `TableRenderer::DEFAULT_LABELS` when there is none. `labels` overrides them per table. The bundle requires `symfony/translation-contracts`, not `symfony/translation`.
+- `@EMSTableBundle` has been added to `lint-twig-bundles`.
+
 Twig usage:
 ```twig
 {{ ems_table({

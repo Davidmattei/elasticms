@@ -1,0 +1,14 @@
+table:
+  info: '{from} tot {to} van {total} rijen'
+  info_empty: 'Geen rijen'
+  info_filtered: '(gefilterd uit {max} rijen)'
+  next: Volgende
+  no: Nee
+  no_results: 'Geen overeenkomende rijen gevonden'
+  page_size: 'Rijen per pagina'
+  pagination: Paginering
+  previous: Vorige
+  search: Zoeken
+  select_all: 'Alle rijen selecteren'
+  select_row: 'Rij selecteren'
+  yes: Ja

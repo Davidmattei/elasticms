@@ -1,0 +1,14 @@
+table:
+  info: '{from} bis {to} von {total} Zeilen'
+  info_empty: 'Keine Zeilen'
+  info_filtered: '(gefiltert aus {max} Zeilen)'
+  next: Weiter
+  no: Nein
+  no_results: 'Keine passenden Zeilen gefunden'
+  page_size: 'Zeilen pro Seite'
+  pagination: Seitennavigation
+  previous: Zurück
+  search: Suchen
+  select_all: 'Alle Zeilen auswählen'
+  select_row: 'Zeile auswählen'
+  yes: Ja

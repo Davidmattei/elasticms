@@ -1,0 +1,14 @@
+table:
+  info: 'Affichage de {from} à {to} sur {total} lignes'
+  info_empty: 'Aucune ligne'
+  info_filtered: '(filtré parmi {max} lignes)'
+  next: Suivant
+  no: Non
+  no_results: 'Aucune ligne correspondante'
+  page_size: 'Lignes par page'
+  pagination: Pagination
+  previous: Précédent
+  search: Rechercher
+  select_all: 'Sélectionner toutes les lignes'
+  select_row: 'Sélectionner la ligne'
+  yes: Oui

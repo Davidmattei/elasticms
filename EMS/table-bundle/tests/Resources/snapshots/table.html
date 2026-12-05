@@ -1,0 +1,61 @@
+<div id="users" class="ems-table" data-ems-table="{&quot;v&quot;:1,&quot;id&quot;:&quot;users&quot;,&quot;columns&quot;:[{&quot;key&quot;:&quot;name&quot;,&quot;label&quot;:&quot;Name&quot;,&quot;sortable&quot;:true,&quot;searchable&quot;:true,&quot;class&quot;:null},{&quot;key&quot;:&quot;created&quot;,&quot;label&quot;:&quot;Created&quot;,&quot;sortable&quot;:true,&quot;searchable&quot;:true,&quot;class&quot;:null},{&quot;key&quot;:&quot;size&quot;,&quot;label&quot;:&quot;Size&quot;,&quot;sortable&quot;:true,&quot;searchable&quot;:true,&quot;class&quot;:&quot;text-end&quot;},{&quot;key&quot;:&quot;active&quot;,&quot;label&quot;:&quot;Active&quot;,&quot;sortable&quot;:false,&quot;searchable&quot;:true,&quot;class&quot;:null}],&quot;rows&quot;:[{&quot;id&quot;:&quot;u1&quot;,&quot;cells&quot;:[&quot;&lt;strong&gt;Alice&lt;/strong&gt; (u1, users)&quot;,&quot;2024-01-01&quot;,&quot;1.5 KB&quot;,&quot;Yes&quot;],&quot;sort&quot;:[&quot;Alice&quot;,1704067200,1536,null],&quot;search&quot;:&quot;Alice\n2024-01-01\n1.5 KB&quot;},{&quot;id&quot;:&quot;u2&quot;,&quot;cells&quot;:[&quot;&lt;strong&gt;Bob&lt;/strong&gt; (u2, users)&quot;,&quot;2024-02-01&quot;,&quot;10 B&quot;,&quot;No&quot;],&quot;sort&quot;:[&quot;Bob&quot;,1706745600,10,null],&quot;search&quot;:&quot;Bob\n2024-02-01\n10 B&quot;},{&quot;id&quot;:&quot;u3&quot;,&quot;cells&quot;:[&quot;&lt;strong&gt;Carol&lt;/strong&gt; (u3, users)&quot;,&quot;2024-03-01&quot;,&quot;&quot;,&quot;&quot;],&quot;sort&quot;:[&quot;Carol&quot;,1709251200,null,null],&quot;search&quot;:&quot;Carol\n2024-03-01&quot;}],&quot;pageSize&quot;:2,&quot;pageSizes&quot;:[2,10],&quot;searchable&quot;:true,&quot;selectable&quot;:true,&quot;sort&quot;:{&quot;key&quot;:&quot;created&quot;,&quot;direction&quot;:&quot;desc&quot;},&quot;labels&quot;:{&quot;search&quot;:&quot;Find&quot;,&quot;page_size&quot;:&quot;Rows per page&quot;,&quot;info&quot;:&quot;Showing {from} to {to} of {total} rows&quot;,&quot;info_filtered&quot;:&quot;(filtered from {max} rows)&quot;,&quot;info_empty&quot;:&quot;No rows&quot;,&quot;no_results&quot;:&quot;No matching rows found&quot;,&quot;pagination&quot;:&quot;Pagination&quot;,&quot;previous&quot;:&quot;Previous&quot;,&quot;next&quot;:&quot;Next&quot;,&quot;select_all&quot;:&quot;Select all rows&quot;,&quot;select_row&quot;:&quot;Select row&quot;,&quot;yes&quot;:&quot;Yes&quot;,&quot;no&quot;:&quot;No&quot;}}">
+    <div class="ems-table-toolbar d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2" data-ems-table-toolbar hidden>
+        <label class="d-flex align-items-center gap-2 mb-0">
+            <span>Rows per page</span>
+            <select class="form-select form-select-sm w-auto" data-ems-table-page-size>
+                <option value="2" selected>2</option>
+                <option value="10">10</option>
+            </select>
+        </label>
+        <input type="search" class="form-control form-control-sm w-auto" placeholder="Find" aria-label="Find" aria-controls="users-table" data-ems-table-search>
+    </div>
+    <div class="table-responsive">
+        <table id="users-table" class="table table-striped table-hover align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="ems-table-select">
+                        <input type="checkbox" class="form-check-input" aria-label="Select all rows" data-ems-table-select-all>
+                    </th>
+                    <th scope="col">
+                        <button type="button" class="ems-table-sort btn btn-link p-0 text-reset text-decoration-none" data-ems-table-sort="name">Name</button>
+                    </th>
+                    <th scope="col" aria-sort="descending">
+                        <button type="button" class="ems-table-sort btn btn-link p-0 text-reset text-decoration-none" data-ems-table-sort="created">Created</button>
+                    </th>
+                    <th scope="col" class="text-end">
+                        <button type="button" class="ems-table-sort btn btn-link p-0 text-reset text-decoration-none" data-ems-table-sort="size">Size</button>
+                    </th>
+                    <th scope="col">
+                        Active
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-ems-table-row="u3">
+                    <td class="ems-table-select">
+                        <input type="checkbox" class="form-check-input" value="u3" aria-label="Select row" data-ems-table-select>
+                    </td>
+                    <td><strong>Carol</strong> (u3, users)</td>
+                    <td>2024-03-01</td>
+                    <td class="text-end"></td>
+                    <td></td>
+                </tr>
+                <tr data-ems-table-row="u2">
+                    <td class="ems-table-select">
+                        <input type="checkbox" class="form-check-input" value="u2" aria-label="Select row" data-ems-table-select>
+                    </td>
+                    <td><strong>Bob</strong> (u2, users)</td>
+                    <td>2024-02-01</td>
+                    <td class="text-end">10 B</td>
+                    <td>No</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="ems-table-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="ems-table-info text-body-secondary" aria-live="polite" data-ems-table-info>Showing 1 to 2 of 3 rows</div>
+        <nav aria-label="Pagination" data-ems-table-pagination hidden>
+            <ul class="pagination pagination-sm mb-0"></ul>
+        </nav>
+    </div>
+</div>

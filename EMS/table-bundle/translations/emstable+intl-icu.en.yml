@@ -1,0 +1,14 @@
+table:
+  info: 'Showing {from} to {to} of {total} rows'
+  info_empty: 'No rows'
+  info_filtered: '(filtered from {max} rows)'
+  next: Next
+  no: 'No'
+  no_results: 'No matching rows found'
+  page_size: 'Rows per page'
+  pagination: Pagination
+  previous: Previous
+  search: Search
+  select_all: 'Select all rows'
+  select_row: 'Select row'
+  yes: 'Yes'
