@@ -166,6 +166,24 @@ Integration in admin, alongside the existing code:
 3. One simple core page as a trial, behind a feature flag or a second route, e.g. the wysiwyg styles set list (`WysiwygStylesSetDataTableType`): same data via `ems_table`, the old page stays.
 4. Feedback round: adjust the config/column API before phase 4. This is the moment to break things without BC concerns.
 
+**As built:**
+- No demo dashboard yet (decided to keep the demo untouched for now); steps 1–2 are postponed.
+- Core trial page: dedicated `Controller\Admin\TableDemoController` (single `__invoke`, no dependencies), route `emsco_admin_table_demo` (`GET /admin/table-demo/`, `Routes::ADMIN_TABLE_DEMO`, `ROLE_ADMIN` via the `^/admin` access control), not linked from the menu. No existing core page is touched.
+- Test data is generated in the controller with a seeded `Random\Randomizer` (same rows on every request). Three tables:
+  - *Users*: 320 rows, every format (`bool`, `date`, `datetime`, `bytes`), floats, arrays, `null` values, accents and mixed case, HTML that must be escaped, selection, default sort `created desc`, `ems-table-sticky`, and custom cells via blocks (`cell_email`, `cell_status`, `cell_tags`).
+  - *Sort edge cases*: natural sort (`item 2` / `item 10`), accents (`élan` / `Elan`), negative and float numbers, `null`, empty string and an invalid date; no search and a single page size, so the toolbar is hidden.
+  - *Empty table*: empty state with selection on.
+- Template `page/table_demo.html.twig` (admin-ui bootstrap5 + legacy `@EMSCore`): one card per table, sets `template: _self` on columns that define a `block`, and shows the selected ids per table via `ems-table:selection` (bootstrap5 only).
+- `elasticms/core-bundle` now requires `elasticms/table-bundle` (`7.x-dev`); admin registers the bundle and core templates call `ems_table`. Outside the monorepo this only resolves once the split repo exists (phase 7.5).
+
+**Feedback candidates** (for step 4, decide before phase 4):
+- Table-level `template` default, so columns only set `block` (now solved in the page template with a `|map`).
+- Accept `TranslatableInterface` for column labels and `labels`; now every controller has to call `->trans()` itself.
+- Payload size: the whole dataset is in `data-ems-table` (≈350 KB HTML for 320 rows); the threshold for server mode (phase 4) is worth deciding.
+- Row actions would be a cell block per page; a generic `actions` option is phase 6.2, but the shape could be decided now.
+- Selection has no consumer in core yet (no mass actions), only the demo page shows the selected ids.
+- Dates use the PHP default timezone; `datetime` cells may need a `timezone` option or the user's timezone in admin.
+
 ## Phase 4 — Server-side mode and sources
 1. `Controller\TableDataController` + route `ems_table_data` (JSON `{total, rows}`), own protocol `TableRequest` (`page,size,sort,dir,q`). No DataTables.net protocol.
 2. Store the config server-side (cache) and address it via a signed hash (idea from `DatatableService::generateDatatableFromHash`, `EMS/core-bundle/src/Service/DatatableService.php`). The client never sends the config or query.

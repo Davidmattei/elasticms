@@ -1,0 +1,41 @@
+{% extends '@EMSAdminUI/bootstrap5/page/default.html.twig' %}
+
+{%- block page_content -%}
+    <div class="d-flex flex-column gap-3">
+        {% for item in tables %}
+            {% set config = item.config|merge({
+                columns: item.config.columns|map(column => column.block is defined ? column|merge({template: _self}) : column),
+            }) %}
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">{{ item.title }}</h2>
+                </div>
+                <div class="card-body">
+                    {% if config.selectable|default(false) %}
+                        <p class="text-body-secondary">Selected ids: <code data-table-demo-selection="{{ config.id }}">[]</code></p>
+                    {% endif %}
+                    {{ ems_table(config) }}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+    <script>
+        document.addEventListener('ems-table:selection', (event) => {
+            const output = document.querySelector(`[data-table-demo-selection="${event.target.id}"]`);
+            if (output) output.textContent = JSON.stringify(event.detail.selection);
+        });
+    </script>
+{%- endblock page_content -%}
+
+{%- block cell_email -%}
+    <a href="mailto:{{ value }}">{{ value }}</a>
+{%- endblock cell_email -%}
+
+{%- block cell_status -%}
+    {% set colors = {draft: 'secondary', published: 'success', archived: 'warning'} %}
+    <span class="badge text-bg-{{ colors[value]|default('light') }}">{{ value }}</span>
+{%- endblock cell_status -%}
+
+{%- block cell_tags -%}
+    {% for tag in value %}<span class="badge text-bg-info me-1">{{ tag }}</span>{% endfor %}
+{%- endblock cell_tags -%}

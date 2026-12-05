@@ -1,0 +1,30 @@
+{% extends '@EMSCore/page/default.html.twig' %}
+
+{% block body %}
+    {% for item in tables %}
+        {% set config = item.config|merge({
+            columns: item.config.columns|map(column => column.block is defined ? column|merge({template: _self}) : column),
+        }) %}
+        <div class="box">
+            <div class="box-header with-border">
+                <h2 class="box-title">{{ item.title }}</h2>
+            </div>
+            <div class="box-body">
+                {{ ems_table(config) }}
+            </div>
+        </div>
+    {% endfor %}
+{% endblock %}
+
+{%- block cell_email -%}
+    <a href="mailto:{{ value }}">{{ value }}</a>
+{%- endblock cell_email -%}
+
+{%- block cell_status -%}
+    {% set colors = {draft: 'default', published: 'success', archived: 'warning'} %}
+    <span class="label label-{{ colors[value]|default('default') }}">{{ value }}</span>
+{%- endblock cell_status -%}
+
+{%- block cell_tags -%}
+    {% for tag in value %}<span class="label label-info">{{ tag }}</span> {% endfor %}
+{%- endblock cell_tags -%}

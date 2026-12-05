@@ -24,6 +24,7 @@
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "dragonmantank/cron-expression": "^3.3",
         "elasticms/submission-bundle": "7.x-dev",
+        "elasticms/table-bundle": "7.x-dev",
         "elasticms/xliff": "7.x-dev",
         "guzzlehttp/guzzle": "^7.8",
         "maennchen/zipstream-php": "^3.0",

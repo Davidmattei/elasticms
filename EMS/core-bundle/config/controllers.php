@@ -20,6 +20,7 @@ use EMS\CoreBundle\Controller\Admin\McpPromptController;
 use EMS\CoreBundle\Controller\Admin\McpResourceController;
 use EMS\CoreBundle\Controller\Admin\McpToolController;
 use EMS\CoreBundle\Controller\Admin\QuerySearchController;
+use EMS\CoreBundle\Controller\Admin\TableDemoController;
 use EMS\CoreBundle\Controller\Admin\UserController as AdminUserController;
 use EMS\CoreBundle\Controller\Admin\WysiwygController;
 use EMS\CoreBundle\Controller\Api\Admin\DocumentationController;
@@ -280,6 +281,10 @@ return static function (ContainerConfigurator $container) {
         ])
         ->call('setContainer')
         ->tag('container.service_subscriber')
+        ->tag('controller.service_arguments');
+
+    $services->set(TableDemoController::class)
+        ->public()
         ->tag('controller.service_arguments');
 
     $services->set(WysiwygController::class)
