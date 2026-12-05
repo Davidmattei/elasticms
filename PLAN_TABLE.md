@@ -146,7 +146,7 @@ In `packages/table/src/`:
 5. Tests: vitest + jsdom (sort/search/paging/events).
 
 Integration in admin, alongside the existing code:
-- `EMS/admin-ui-bundle/assets/package.json`: dependency `@elasticms/table` via an npm workspace or a relative path inside the monorepo (until it is published).
+- `EMS/admin-ui-bundle/assets/package.json`: dependency `@elasticms/table` from the npm registry (see "npm release flow" below). In the monorepo, Vite uses the source in `packages/table` instead.
 - `EMS/admin-ui-bundle/assets/src/core/core.js`: register a new plugin `plugins/emsTable.js` next to `new Datatable()`. It uses a different data attribute (`data-ems-table` vs `data-datatable`), so there is no conflict.
 - Also call `initTables(element)` after `Core.load(element)` (for modals and ajax content).
 - Verify via the Vite dev server, not via `npm run build`.
@@ -158,7 +158,7 @@ Integration in admin, alongside the existing code:
 - "Select all" selects the rows of the current page. The selection persists across pages, searches and sorts.
 - String sorting uses `Intl.Collator` (`numeric`, `sensitivity: 'base'`), the JS equivalent of `strnatcasecmp`. Edge cases (accents, punctuation) can differ slightly from PHP.
 - Tests: vitest + jsdom (`npm test` in `packages/table`). `EmsTable.test.js` uses the PHP snapshot `EMS/table-bundle/tests/Resources/snapshots/table.html` as its fixture, so the Twig markup and the JS are tested as one contract.
-- Admin-ui: `"@elasticms/table": "file:../../../packages/table"` (no root `package.json`/workspace). Plugin `src/core/plugins/emsTable.js` runs `Core.load(tbody)` after each draw, like `datatable.js`. `vite.config.ts` gets `server.fs.allow` for `../../../packages`. The `RUN_ADMIN_UI_NPM` Docker command in the `Makefile` now mounts the repo root (workdir `EMS/admin-ui-bundle/assets`), so `packages/` is reachable inside the container.
+- Admin-ui: no `file:` dependency, because the Docker build runs `npm install` inside the bundle, where `packages/` does not exist. `vite.config.ts` aliases `@elasticms/table` (and `@elasticms/table/table.css`) to `../../../packages/table/src` when that folder exists, so development in the monorepo always uses the monorepo source. Outside the monorepo (`vendor/`, split repo, Docker build) the alias is off and `node_modules/@elasticms/table` from npm is used. `EMS_TABLE_FROM_NPM=1` forces the npm version locally, to test the release situation. Plugin `src/core/plugins/emsTable.js` runs `Core.load(tbody)` after each draw, like `datatable.js`. `vite.config.ts` gets `server.fs.allow` for `../../../packages`. The `RUN_ADMIN_UI_NPM` Docker command in the `Makefile` now mounts the repo root (workdir `EMS/admin-ui-bundle/assets`), so `packages/` is reachable inside the container.
 
 ## Phase 3 — Try it out in admin (alongside the old implementation)
 1. Demo dashboard `demo/skeleton/template_ems/dashboard/table_demo.twig` with an array table (e.g. from `emsco_search` results → `|map` to rows), so everything can be tested from Twig without touching core code.
@@ -187,8 +187,21 @@ Integration in admin, alongside the existing code:
 1. Remove the old code: `plugins/datatable.js`, `EMS/core-bundle/assets/js/module/datatables.js`, `datatables.net*` from both `package.json` files, `DataTableRequest`, `Form/Data/*Table*`, `Core/DataTable/*`.
 2. Upgrade notes in `docs/src` + `CHANGELOG-7.x.md` (BC break → agree on the target major/minor).
 3. Register the bundle in `elasticms-web`; demo web page with a table.
-4. npm publish step in `build/release` for `@elasticms/table`; version equal to the monorepo tag.
+4. npm publish step in `build/release` for `@elasticms/table` (see "npm release flow", it must exist before the first release that contains the admin plugin).
 5. Register `elasticms/table-bundle` for release: split repo in `.github/subtree-splitter-config.json`, `build/src/Release/Config.php` (`PACKAGES` + `COMPOSER_PACKAGES`), label in `.github/autolabeler.yml`.
+
+---
+
+## npm release flow (`@elasticms/table`)
+Needed before the first admin release that includes `plugins/emsTable.js`. Until then, `npm install` in the bundle has nothing to install and only the monorepo works.
+
+1. **First publish (manual)**: `cd packages/table && npm version <version> --no-git-tag-version && npm publish` (`publishConfig.access` is already `public`). For a pre-release, add `--tag next`.
+2. **Add the dependency**: `npm install --save-exact --ignore-scripts @elasticms/table@<version>` in `EMS/admin-ui-bundle/assets` (this updates `package.json` and `package-lock.json`). In the monorepo, the Vite alias keeps using `packages/table`.
+3. **Per release, in `build/release`** (before the split repos are tagged):
+   - set `packages/table/package.json` `version` to the release tag and run `npm publish` (pre-releases with `--tag next`);
+   - set the admin-ui dependency to that exact version, run `npm install --package-lock-only --ignore-scripts` and commit both files with the release;
+   - order: publish → bump admin-ui → tag, so that the Docker build of the tagged admin-ui-bundle always finds the version on npm.
+4. In the repo, `packages/table/package.json` keeps the `0.0.0` placeholder (or the last released version); the release script is the only place where the version is set.
 
 ---
 

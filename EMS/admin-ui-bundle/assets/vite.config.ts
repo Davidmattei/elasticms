@@ -1,7 +1,11 @@
 import inject from '@rollup/plugin-inject'
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import liveReload from 'vite-plugin-live-reload'
+import { existsSync } from 'fs'
 import { resolve } from 'path'
+
+const monorepoTable = resolve('../../../packages/table/src')
+const useMonorepoTable = process.env.EMS_TABLE_FROM_NPM !== '1' && existsSync(monorepoTable)
 
 const componentChunks = ['MediaLibrary', 'Tiptap', 'UI', 'Wysiwyg']
     .map(name => ({ name: name.toLowerCase(), test: new RegExp(`components/${name}`) }))
@@ -65,7 +69,11 @@ export default defineConfig({
             '@images': resolve('./public/images'),
             '@tabler-icons': resolve('./node_modules/@tabler/icons/icons'),
             '@swagger-ui': resolve('./node_modules/swagger-ui/dist/swagger-ui-bundle.js'),
-            '@css': resolve('./css')
+            '@css': resolve('./css'),
+            ...(useMonorepoTable && {
+                '@elasticms/table/table.css': `${monorepoTable}/table.css`,
+                '@elasticms/table': `${monorepoTable}/index.js`
+            })
         }
     },
     server: {

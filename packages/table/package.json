@@ -1,7 +1,6 @@
 {
     "name": "@elasticms/table",
     "version": "0.0.0",
-    "private": true,
     "description": "Vanilla JS tables for the elasticms table bundle",
     "type": "module",
     "license": "LGPL-3.0-or-later",
@@ -24,5 +23,13 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "format": "prettier --write src/ tests/"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/ems-project/elasticms.git",
+        "directory": "packages/table"
+    },
+    "publishConfig": {
+        "access": "public"
     }
 }
