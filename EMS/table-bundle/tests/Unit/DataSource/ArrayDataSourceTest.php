@@ -46,6 +46,15 @@ final class ArrayDataSourceTest extends TestCase
         self::assertSame([3, 4, 0, 2, 1], \array_keys($this->rows(new TableQuery(sort: 'name', direction: SortDirection::DESC))));
     }
 
+    public function testSortStringsIgnoreAccentsAndCompareNumbersNaturally(): void
+    {
+        $wrap = static fn (?string $label): array => ['label' => $label];
+        $dataSource = new ArrayDataSource(\array_map($wrap, ['item 10', 'zebra', 'élan', 'item 2', 'Elan', 'Item 1', null, '']), [new Column('label', 'Label', sortable: true)]);
+        $rows = \iterator_to_array($dataSource->rows(new TableQuery(size: 10, sort: 'label')));
+
+        self::assertSame(['', 'élan', 'Elan', 'Item 1', 'item 2', 'item 10', 'zebra', null], \array_column(\array_values($rows), 'label'));
+    }
+
     public function testSortNumbersWithNullLastAndStableTies(): void
     {
         self::assertSame([3, 4, 1, 0, 2], \array_keys($this->rows(new TableQuery(sort: 'size'))));

@@ -1,18 +1,18 @@
-import { filterRows, pageNumbers, sortRows } from './compare.js'
-
-export const PAYLOAD_VERSION = 1
+export const PAYLOAD_VERSION = 2
 export const EVENT_DRAW = 'ems-table:draw'
 export const EVENT_SELECTION = 'ems-table:selection'
+export const EVENT_ERROR = 'ems-table:error'
 
-const SEARCH_DEBOUNCE = 200
+const SEARCH_DEBOUNCE = 250
 
 export class EmsTable {
     #element
-    #payload
-    #rows
+    #url
+    #token
     #state
     #selection = new Set()
-    #abort = new AbortController()
+    #listeners = new AbortController()
+    #request = null
     #searchTimer = null
     #refs
 
@@ -25,20 +25,11 @@ export class EmsTable {
         }
 
         this.#element = element
-        this.#payload = payload
-        this.#rows = payload.rows.map((row, index) => ({
-            ...row,
-            index,
-            searchText: row.search.toLowerCase()
-        }))
-        this.#state = {
-            page: 1,
-            size: payload.pageSize,
-            sort: payload.sort.key,
-            direction: payload.sort.direction,
-            search: ''
-        }
+        this.#url = payload.url
+        this.#token = payload.token
+        this.#state = { ...payload.state }
         this.#refs = {
+            table: element.querySelector('table'),
             tbody: element.querySelector('tbody'),
             info: element.querySelector('[data-ems-table-info]'),
             toolbar: element.querySelector('[data-ems-table-toolbar]'),
@@ -52,8 +43,9 @@ export class EmsTable {
         if (this.#refs.toolbar) {
             this.#refs.toolbar.hidden = false
         }
+        this.#syncPagination()
+        this.#syncCheckboxes()
         element.emsTable = this
-        this.#draw(!this.#refs.tbody.querySelector('[data-ems-table-row]'))
     }
 
     get element() {
@@ -69,100 +61,142 @@ export class EmsTable {
     }
 
     get rows() {
-        return this.#filtered().map((row) => row.id)
+        return [...this.#refs.tbody.querySelectorAll('[data-ems-table-row]')].map(
+            (tr) => tr.dataset.emsTableRow
+        )
     }
 
     goTo(page) {
-        this.#state.page = page
-        this.draw()
+        return this.#update({ page: Number(page) })
     }
 
     setPageSize(size) {
-        this.#state.size = Math.max(1, Number(size))
-        this.#state.page = 1
-        if (this.#refs.pageSize) {
-            this.#refs.pageSize.value = String(this.#state.size)
-        }
-        this.draw()
+        return this.#update({ size: Number(size), page: 1 })
     }
 
     search(query) {
-        this.#state.search = query
-        this.#state.page = 1
+        clearTimeout(this.#searchTimer)
         if (this.#refs.search && this.#refs.search.value !== query) {
             this.#refs.search.value = query
         }
-        this.draw()
+
+        return this.#update({ search: query, page: 1 })
     }
 
     sort(key, direction = null) {
-        const column = this.#payload.columns.find((c) => c.key === key && c.sortable)
-        if (!column) {
-            return
+        const buttons = [...this.#element.querySelectorAll('[data-ems-table-sort]')]
+        if (!buttons.some((button) => button.dataset.emsTableSort === key)) {
+            return Promise.resolve()
         }
         if (direction === null) {
             direction = this.#state.sort === key && this.#state.direction === 'asc' ? 'desc' : 'asc'
         }
-        this.#state.sort = key
-        this.#state.direction = direction
-        this.#state.page = 1
-        this.draw()
+
+        return this.#update({ sort: key, direction, page: 1 })
+    }
+
+    refresh() {
+        return this.#load()
     }
 
     select(ids, selected = true) {
         ids.forEach((id) => (selected ? this.#selection.add(id) : this.#selection.delete(id)))
         this.#syncCheckboxes()
-        this.#dispatchSelection()
+        this.#dispatch(EVENT_SELECTION, { selection: this.selection })
     }
 
     clearSelection() {
-        this.#selection.clear()
-        this.#syncCheckboxes()
-        this.#dispatchSelection()
+        this.select(this.selection, false)
     }
 
     destroy() {
-        this.#abort.abort()
+        this.#listeners.abort()
+        this.#request?.abort()
         clearTimeout(this.#searchTimer)
         delete this.#element.emsTable
     }
 
-    draw() {
-        this.#draw(true)
+    #update(changes) {
+        Object.assign(this.#state, changes)
+
+        return this.#load()
     }
 
-    #draw(renderBody) {
-        const filtered = this.#filtered()
-        const pageCount = Math.max(1, Math.ceil(filtered.length / this.#state.size))
-        this.#state.page = Math.min(Math.max(1, this.#state.page), pageCount)
-        const offset = (this.#state.page - 1) * this.#state.size
-        const pageRows = filtered.slice(offset, offset + this.#state.size)
+    async #load() {
+        this.#request?.abort()
+        const request = new AbortController()
+        this.#request = request
 
-        if (renderBody) {
-            this.#renderBody(pageRows)
-        }
-        this.#renderSortState()
-        this.#renderInfo(offset, pageRows.length, filtered.length)
-        this.#renderPagination(pageCount)
-        this.#syncCheckboxes()
+        const url = new URL(this.#url, window.location.href)
+        Object.entries({ token: this.#token, ...this.#state }).forEach(([key, value]) => {
+            if (value !== null && value !== '') {
+                url.searchParams.set(key, String(value))
+            }
+        })
 
-        this.#element.dispatchEvent(
-            new CustomEvent(EVENT_DRAW, {
-                bubbles: true,
-                detail: { table: this, ...this.state, total: filtered.length, pageCount }
+        this.#refs.table.setAttribute('aria-busy', 'true')
+        try {
+            const response = await fetch(url, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+                signal: request.signal
             })
-        )
+            if (!response.ok) {
+                throw new Error(`ems-table #${this.#element.id}: HTTP ${response.status}`)
+            }
+            const data = await response.json()
+            if (!request.signal.aborted) {
+                this.#render(data)
+            }
+        } catch (error) {
+            if (!request.signal.aborted) {
+                console.error(error)
+                this.#dispatch(EVENT_ERROR, { error })
+            }
+        } finally {
+            if (this.#request === request) {
+                this.#request = null
+                this.#refs.table.removeAttribute('aria-busy')
+            }
+        }
     }
 
-    #filtered() {
-        const filtered = filterRows(this.#rows, this.#state.search)
-        const columnIndex = this.#payload.columns.findIndex((c) => c.key === this.#state.sort)
-
-        return columnIndex < 0 ? filtered : sortRows(filtered, columnIndex, this.#state.direction)
+    #render(data) {
+        this.#state = { ...data.state }
+        this.#refs.tbody.innerHTML = data.body
+        if (this.#refs.info) {
+            this.#refs.info.textContent = data.info
+        }
+        const pages = this.#refs.pagination?.querySelector('ul')
+        if (pages) {
+            pages.innerHTML = data.pagination
+        }
+        if (this.#refs.pageSize) {
+            this.#refs.pageSize.value = String(this.#state.size)
+        }
+        this.#element.querySelectorAll('[data-ems-table-sort]').forEach((button) => {
+            const th = button.closest('th')
+            if (button.dataset.emsTableSort === this.#state.sort) {
+                th.setAttribute(
+                    'aria-sort',
+                    this.#state.direction === 'asc' ? 'ascending' : 'descending'
+                )
+            } else {
+                th.removeAttribute('aria-sort')
+            }
+        })
+        this.#syncPagination()
+        this.#syncCheckboxes()
+        this.#dispatch(EVENT_DRAW, {
+            ...this.state,
+            total: data.total,
+            filtered: data.filtered,
+            pageCount: data.pageCount
+        })
     }
 
     #bind() {
-        const signal = this.#abort.signal
+        const signal = this.#listeners.signal
 
         this.#element.addEventListener(
             'click',
@@ -174,7 +208,7 @@ export class EmsTable {
                 }
                 const pageButton = event.target.closest('[data-ems-table-page]')
                 if (pageButton && this.#element.contains(pageButton)) {
-                    this.goTo(Number(pageButton.dataset.emsTablePage))
+                    this.goTo(pageButton.dataset.emsTablePage)
                 }
             },
             { signal }
@@ -187,7 +221,7 @@ export class EmsTable {
                 if (target.matches('[data-ems-table-select]')) {
                     this.select([target.value], target.checked)
                 } else if (target.matches('[data-ems-table-select-all]')) {
-                    this.select(this.#visibleIds(), target.checked)
+                    this.select(this.rows, target.checked)
                 } else if (target.matches('[data-ems-table-page-size]')) {
                     this.setPageSize(target.value)
                 }
@@ -208,107 +242,11 @@ export class EmsTable {
         )
     }
 
-    #renderBody(pageRows) {
-        const tbody = this.#refs.tbody
-        const columns = this.#payload.columns
-        const fragment = document.createDocumentFragment()
-
-        pageRows.forEach((row) => {
-            const tr = document.createElement('tr')
-            tr.dataset.emsTableRow = row.id
-            if (this.#payload.selectable) {
-                const td = document.createElement('td')
-                td.className = 'ems-table-select'
-                const checkbox = document.createElement('input')
-                checkbox.type = 'checkbox'
-                checkbox.className = 'form-check-input'
-                checkbox.value = row.id
-                checkbox.setAttribute('aria-label', this.#payload.labels.select_row)
-                checkbox.dataset.emsTableSelect = ''
-                td.append(checkbox)
-                tr.append(td)
-            }
-            row.cells.forEach((html, index) => {
-                const td = document.createElement('td')
-                if (columns[index].class) {
-                    td.className = columns[index].class
-                }
-                td.innerHTML = html
-                tr.append(td)
-            })
-            fragment.append(tr)
-        })
-
-        if (pageRows.length === 0) {
-            const tr = document.createElement('tr')
-            tr.className = 'ems-table-empty'
-            const td = document.createElement('td')
-            td.colSpan = columns.length + (this.#payload.selectable ? 1 : 0)
-            td.className = 'text-center text-body-secondary'
-            td.textContent =
-                this.#state.search.trim() === ''
-                    ? this.#payload.labels.info_empty
-                    : this.#payload.labels.no_results
-            tr.append(td)
-            fragment.append(tr)
-        }
-
-        tbody.replaceChildren(fragment)
-    }
-
-    #renderSortState() {
-        this.#element.querySelectorAll('[data-ems-table-sort]').forEach((button) => {
-            const th = button.closest('th')
-            if (button.dataset.emsTableSort === this.#state.sort) {
-                th.setAttribute(
-                    'aria-sort',
-                    this.#state.direction === 'asc' ? 'ascending' : 'descending'
-                )
-            } else {
-                th.removeAttribute('aria-sort')
-            }
-        })
-    }
-
-    #renderInfo(offset, count, total) {
-        if (!this.#refs.info) {
-            return
-        }
-        const labels = this.#payload.labels
-        if (total === 0) {
-            this.#refs.info.textContent = labels.info_empty
-            return
-        }
-        let info = format(labels.info, { from: offset + 1, to: offset + count, total })
-        if (total !== this.#rows.length) {
-            info += ' ' + format(labels.info_filtered, { max: this.#rows.length })
-        }
-        this.#refs.info.textContent = info
-    }
-
-    #renderPagination(pageCount) {
+    #syncPagination() {
         const nav = this.#refs.pagination
-        if (!nav) {
-            return
+        if (nav) {
+            nav.hidden = !nav.querySelector('[data-ems-table-page]:not([aria-current])')
         }
-        nav.hidden = pageCount <= 1
-        const list = nav.querySelector('ul') ?? nav
-        const labels = this.#payload.labels
-        const current = this.#state.page
-        const items = [
-            pageItem(labels.previous, current - 1, { disabled: current === 1 }),
-            ...pageNumbers(current, pageCount).map((page) =>
-                page === null
-                    ? pageItem('…', null, { disabled: true })
-                    : pageItem(String(page), page, { active: page === current })
-            ),
-            pageItem(labels.next, current + 1, { disabled: current === pageCount })
-        ]
-        list.replaceChildren(...items)
-    }
-
-    #visibleIds() {
-        return [...this.#refs.tbody.querySelectorAll('[data-ems-table-select]')].map((c) => c.value)
     }
 
     #syncCheckboxes() {
@@ -322,38 +260,9 @@ export class EmsTable {
         }
     }
 
-    #dispatchSelection() {
+    #dispatch(type, detail) {
         this.#element.dispatchEvent(
-            new CustomEvent(EVENT_SELECTION, {
-                bubbles: true,
-                detail: { table: this, selection: this.selection }
-            })
+            new CustomEvent(type, { bubbles: true, detail: { table: this, ...detail } })
         )
     }
-}
-
-function format(template, values) {
-    return template.replace(/\{(\w+)\}/g, (match, key) =>
-        key in values ? String(values[key]) : match
-    )
-}
-
-function pageItem(label, page, { active = false, disabled = false } = {}) {
-    const li = document.createElement('li')
-    li.className = 'page-item' + (active ? ' active' : '') + (disabled ? ' disabled' : '')
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'page-link'
-    button.textContent = label
-    if (active) {
-        button.setAttribute('aria-current', 'page')
-    }
-    if (disabled) {
-        button.disabled = true
-    } else if (page !== null) {
-        button.dataset.emsTablePage = String(page)
-    }
-    li.append(button)
-
-    return li
 }

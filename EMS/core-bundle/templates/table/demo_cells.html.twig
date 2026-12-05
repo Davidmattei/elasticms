@@ -1,0 +1,12 @@
+{%- block cell_email -%}
+    <a href="mailto:{{ value }}">{{ value }}</a>
+{%- endblock cell_email -%}
+
+{%- block cell_status -%}
+    {% set colors = {draft: 'default', published: 'success', archived: 'warning'} %}
+    <span class="label label-{{ colors[value]|default('default') }}">{{ value }}</span>
+{%- endblock cell_status -%}
+
+{%- block cell_tags -%}
+    {% for tag in value %}<span class="label label-info">{{ tag }}</span> {% endfor %}
+{%- endblock cell_tags -%}

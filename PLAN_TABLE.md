@@ -8,6 +8,7 @@ Principles:
 - No dependency on core-bundle or common-bundle. Core-bundle becomes a consumer later, through adapters.
 - Everything must be configurable from Twig (columns, data, and later a source such as a query).
 - v1 = plain array data.
+- **The server is the single source of truth** (decided 2026-12-05, after phase 3). Sorting, search, paging and (later) filtering only happen in PHP, through `DataSourceInterface`. The JS doesn't sort or filter: it sends the table state to the server and swaps in the rows it gets back. There is no client mode. Reason: filtering is coming, and the same logic in PHP and JS drifts apart (e.g. `strnatcasecmp` vs `Intl.Collator` on accents). Less JS is better.
 
 ---
 
@@ -117,7 +118,7 @@ Namespace `EMS\TableBundle\`:
 - Extra table options: `pageSizes` (default `[10, 25, 50, 100]`, `pageSize` is always added), `rowId` (column key used as row id for selection, default the row index). `sort` is `{key, direction}`, and `key` must be a sortable column. `source` only accepts `{type: 'array'}`.
 - Extra column options: `dateFormat` (PHP date format), `block` (render one block of `template`, e.g. `{template: _self, block: 'name_cell'}`), `class` (on `th` and `td`). Columns may also be a plain string (`'name'`). The label defaults to the humanized key. The formats are `date`, `datetime`, `bool` and `bytes`.
 - `ColumnFormatterInterface` is not built yet. The formats are a closed enum (`Table\ColumnFormat`), so it can be added later without a BC break.
-- Sorting: strings are compared naturally and case-insensitively (`strnatcasecmp`), dates as timestamps, `null` last when ascending, and ties keep their original order. Search is case-insensitive on the formatted text of the searchable columns (bool columns are not searched). The JS in phase 2 must match these rules.
+- Sorting: strings are compared naturally and case-insensitively (`strnatcasecmp`), dates as timestamps, `null` last when ascending, and ties keep their original order. Search is case-insensitive on the formatted text of the searchable columns (bool columns are not searched). The JS in phase 2 must match these rules (no longer relevant from phase 4: only PHP sorts, with `\Collator`).
 - Payload `v: 1`: `columns`, `rows[{id, cells (html), sort, search}]` (all rows, in their original order), `pageSize(s)`, `searchable`, `selectable`, `sort`, `labels`. The labels keep `{from}`, `{to}`, `{total}` and `{max}` as placeholders, which the server and the JS fill in.
 - `Render\TableRenderer` builds the view and the payload, so the phase 4 controller can reuse it. `Twig\TableExtension` uses `#[AsTwigFunction]`.
 - Template: the toolbar (search, page size) and pagination are rendered with `hidden`, and the JS shows them. Without JS you get the table, the first page and the info text.
@@ -157,6 +158,7 @@ Integration in admin, alongside the existing code:
 - On init the server-rendered rows are kept (same DOM nodes), so other admin plugins that already bound to them keep working. The body is only rendered when the `tbody` is empty (custom markup via `ems_table_payload`).
 - "Select all" selects the rows of the current page. The selection persists across pages, searches and sorts.
 - String sorting uses `Intl.Collator` (`numeric`, `sensitivity: 'base'`), the JS equivalent of `strnatcasecmp`. Edge cases (accents, punctuation) can differ slightly from PHP.
+- **Superseded by phase 4:** client-side sort, search and paging (`compare.js` `sortRows`/`filterRows`, the full row set in the payload) are removed once server mode exists. Selection, the toolbar, the events and the `element.emsTable` API stay.
 - Tests: vitest + jsdom (`npm test` in `packages/table`). `EmsTable.test.js` uses the PHP snapshot `EMS/table-bundle/tests/Resources/snapshots/table.html` as its fixture, so the Twig markup and the JS are tested as one contract.
 - Admin-ui: no `file:` dependency, because the Docker build runs `npm install` inside the bundle, where `packages/` does not exist. `vite.config.ts` aliases `@elasticms/table` (and `@elasticms/table/table.css`) to `../../../packages/table/src` when that folder exists, so development in the monorepo always uses the monorepo source. Outside the monorepo (`vendor/`, split repo, Docker build) the alias is off and `node_modules/@elasticms/table` from npm is used. `EMS_TABLE_FROM_NPM=1` forces the npm version locally, to test the release situation. Plugin `src/core/plugins/emsTable.js` runs `Core.load(tbody)` after each draw, like `datatable.js`. `vite.config.ts` gets `server.fs.allow` for `../../../packages`. The `RUN_ADMIN_UI_NPM` Docker command in the `Makefile` now mounts the repo root (workdir `EMS/admin-ui-bundle/assets`), so `packages/` is reachable inside the container.
 
@@ -179,16 +181,41 @@ Integration in admin, alongside the existing code:
 **Feedback candidates** (for step 4, decide before phase 4):
 - Table-level `template` default, so columns only set `block` (now solved in the page template with a `|map`).
 - Accept `TranslatableInterface` for column labels and `labels`; now every controller has to call `->trans()` itself.
-- Payload size: the whole dataset is in `data-ems-table` (≈350 KB HTML for 320 rows); the threshold for server mode (phase 4) is worth deciding.
+- ~~Payload size: the whole dataset is in `data-ems-table` (≈350 KB HTML for 320 rows); the threshold for server mode (phase 4) is worth deciding.~~ Decided: server only, no threshold (see Principles). The payload keeps only config and state.
+- Sort mismatch found: the server sorts the first page with `strnatcasecmp` (byte-based, `élan` after `zebra`), the JS re-sorts with `Intl.Collator` (`élan` next to `Elan`). This goes away with server only; `ArrayDataSource` should switch to `\Collator` (intl, numeric collation, primary strength).
 - Row actions would be a cell block per page; a generic `actions` option is phase 6.2, but the shape could be decided now.
 - Selection has no consumer in core yet (no mass actions), only the demo page shows the selected ids.
 - Dates use the PHP default timezone; `datetime` cells may need a `timezone` option or the user's timezone in admin.
 
-## Phase 4 — Server-side mode and sources
-1. `Controller\TableDataController` + route `ems_table_data` (JSON `{total, rows}`), own protocol `TableRequest` (`page,size,sort,dir,q`). No DataTables.net protocol.
-2. Store the config server-side (cache) and address it via a signed hash (idea from `DatatableService::generateDatatableFromHash`, `EMS/core-bundle/src/Service/DatatableService.php`). The client never sends the config or query.
-3. `DataSourceFactoryInterface` + DI tag. Source types: `array` (phase 1) and `dbal` (Doctrine DBAL). `dbal` is opt-in per connection in the bundle config, because Twig templates in web are content.
-4. JS: `mode: 'server'` → fetch with `AbortController`, loading state.
+## Phase 4 — Server only: table types, data endpoint, thin JS
+The only mode (see Principles). The endpoint must be able to rebuild a table on every request, which an inline array passed to `ems_table(config)` from a controller cannot do. So a table is defined by a class.
+
+1. **Table types**
+   - `Table\TableTypeInterface` (service, DI tag `ems_table.type`, autoconfigured): `name(): string`, `configureOptions(OptionsResolver)`, `build(TableBuilder, array $options)` (columns, page size, default sort, selectable, …) and `dataSource(array $options): DataSourceInterface`. Same idea as core's `*DataTableType` classes (`EMS/core-bundle/src/DataTable/Type/`), but independent of core.
+   - `$options` are the per-use parameters (e.g. a content type name, a parent id). They must be scalar or arrays of scalars, because they travel to the client signed.
+   - Render: `ems_table('type_name', {options})` in Twig, or `TableRenderer::render()` from a controller. The inline `ems_table({columns, data})` form is removed (no BC concerns, the bundle isn't released).
+   - `ArrayDataSource` stays for types that build their rows in PHP (small lists, the demo).
+2. **Endpoint**
+   - `Controller\TableDataController` + route `ems_table_data` (`GET`), own protocol `TableRequest` (`page`, `size`, `sort`, `dir`, `q`, later `filters`). No DataTables.net protocol.
+   - The client sends `type` + `options` + a signature (HMAC with `kernel.secret`) and the table state, never the columns or the query. Stateless: no cache needed, and the signature stops a client from changing the options.
+   - Response: JSON `{total, filtered, rows: [{id, cells}], info}` with the cells rendered as HTML by `TableRenderer` (same code as the first render). Access control is the type's job (`TableTypeInterface` can check `isGranted` in `dataSource()`), plus the firewall around the route.
+3. **First render**: unchanged, server-side and works without JS. The payload in `data-ems-table` becomes `{v: 2, id, url, type, options, signature, state, columns, pageSizes, searchable, selectable, labels}`: no rows any more.
+4. **Sources**: `DataSourceInterface` gets filters on `TableQuery` later. `DataSourceFactoryInterface` + DI tag only when a second source type is needed (`dbal`, opt-in per connection in the bundle config, because Twig templates in web are content). The core Elastica/entity adapters are phase 6.
+5. **Sorting in PHP**: `ArrayDataSource` uses `\Collator` (intl, `NUMERIC_COLLATION` on, primary strength) instead of `strnatcasecmp`, so accents sort as expected. `symfony/polyfill-intl-*` doesn't cover `Collator` options, so `ext-intl` becomes a requirement of the bundle.
+6. **JS (`@elasticms/table`)**: remove `sortRows`/`filterRows` and the client row store. A state change (sort, page, size, debounced search) fetches `ems_table_data`, cancels the previous request with `AbortController`, shows a loading state (`aria-busy` on the table) and swaps the `tbody` and info text. Keep selection (ids across pages), the events and `element.emsTable`; `ems-table:draw` fires after each swap, so the admin plugin keeps running `Core.load(tbody)`. "Select all" stays per page.
+7. **Demo**: `TableDemoController` becomes table types (`DemoUsersTableType`, `DemoEdgeCasesTableType`, `DemoEmptyTableType`) in core-bundle; the cell blocks move to a template the types reference.
+8. Tests: PHP for the signature (tampered options → 400/403), `TableDataController` responses and `\Collator` sorting with the edge cases; JS for fetch/abort/swap with a mocked `fetch`.
+
+**As built:**
+- `Table\TableTypeInterface` (`configureOptions`, `build(options): array` returning `TableConfig` options, `dataSource(options, config)`), `AbstractTableType`, `Table` (type, raw options, config, data source) and `TableFactory` (tagged locator on `ems_table.type`, indexed by the tag's `name` attribute; the bundle autoconfigures the interface, so `#[AsTaggedItem('name')]` also works). The `id` defaults to the type name. Options are checked to be scalars or arrays of scalars. No `TableBuilder`: the array config of phase 1 is reused.
+- `TableConfig` lost `data` and `source`; `initialQuery()` became `query(page, size, sort, direction, search)`, which takes untrusted request values and falls back to the defaults (size not in `pageSizes`, unknown or non-sortable sort key, invalid direction; a new sort column starts ascending; search is ignored when not searchable and cut at 255 characters).
+- `Security\TableSigner`: token `base64url(json([type, options])).base64url(hmac-sha256)` with `kernel.secret`. The raw options are signed, not the resolved ones, so normalizers don't have to be idempotent.
+- `Controller\TableDataController` (service `ems_table.controller.data`), route file `@EMSTableBundle/config/routes.php` (`ems_table_data`, `GET /data`). Core imports it under `/table`, so in admin it is `/table/data` behind `^/` (`ROLE_USER`). Bad token → 403, unknown type → 404. Query params: `token`, `page`, `size`, `sort`, `direction`, `search`. Response `{v, state, total, filtered, pageCount, body, info, pagination}`: `body` and `pagination` are HTML from the `ems_table_body` and `ems_table_pagination` blocks of `table.html.twig`, the same blocks the first render uses. A page beyond the last page is clamped.
+- `TableRenderer` takes the signer and the URL generator; the info text (including "filtered from") and the pagination (previous, 1, current ± 1, last, next, with ellipses) are now built in PHP. `ems_table(type, options = {})` is the only Twig function; `ems_table_payload` is gone.
+- `ArrayDataSource` sorts strings with `\Collator` (default locale, primary strength, numeric collation); `ext-intl` is required. Search is still case-insensitive but not accent-insensitive (`cafe` doesn't find `Café`).
+- JS: `compare.js` is removed (405 → 268 lines). Payload `v: 2` is `{v, url, token, state}`. Init does not fetch (the server rows stay). `goTo`, `setPageSize`, `search`, `sort` and `refresh` return a promise; `draw()` is replaced by `refresh()`; `rows` are the visible row ids. A new request aborts the previous one; `aria-busy` on the `<table>` while loading (dimmed in `table.css`); on failure the rows stay and `ems-table:error` (`detail.error`) is dispatched. `ems-table:draw` now has `total` (unfiltered), `filtered` and `pageCount`. Search debounce is 250 ms. The pagination `nav` is shown when it has a page button that isn't the current page.
+- Demo: one `Core\Table\DemoTableType` (`emsco_demo`, option `dataset`: `users`, `edge_cases`, `empty`, service `emsco.table.demo`); cell blocks moved to `table/demo_cells.html.twig` (admin-ui bootstrap5 and legacy), referenced via `%ems_core.template_namespace%`. The users table went from ≈350 KB to ≈31 KB of HTML, the endpoint answers in ≈12 ms.
+- Not done: no-JS fallback for sort/paging links (the toolbar and pagination stay hidden without JS), `TranslatableInterface` labels, and the core Elastica/entity sources (phase 6).
 
 ## Phase 5 — Export
 1. `Export\ExporterInterface`; native CSV (streamed response).

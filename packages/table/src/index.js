@@ -1,6 +1,6 @@
 import { EmsTable } from './EmsTable.js'
 
-export { EmsTable, EVENT_DRAW, EVENT_SELECTION, PAYLOAD_VERSION } from './EmsTable.js'
+export { EmsTable, EVENT_DRAW, EVENT_ERROR, EVENT_SELECTION, PAYLOAD_VERSION } from './EmsTable.js'
 
 const SELECTOR = '[data-ems-table]'
 

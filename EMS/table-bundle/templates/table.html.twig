@@ -6,13 +6,13 @@
             <span>{{ table.labels.page_size }}</span>
             <select class="form-select form-select-sm w-auto" data-ems-table-page-size>
                 {%~ for size in table.pageSizes %}
-                <option value="{{ size }}"{{ size == table.pageSize ? ' selected' }}>{{ size }}</option>
+                <option value="{{ size }}"{{ size == table.state.size ? ' selected' }}>{{ size }}</option>
                 {%~ endfor %}
             </select>
         </label>
         {%~ endif %}
         {%~ if table.searchable %}
-        <input type="search" class="form-control form-control-sm w-auto" placeholder="{{ table.labels.search }}" aria-label="{{ table.labels.search }}" aria-controls="{{ table.id }}-table" data-ems-table-search>
+        <input type="search" class="form-control form-control-sm w-auto" placeholder="{{ table.labels.search }}" aria-label="{{ table.labels.search }}" aria-controls="{{ table.id }}-table" value="{{ table.state.search }}" data-ems-table-search>
         {%~ endif %}
     </div>
     {%~ endif %}
@@ -37,6 +37,7 @@
                 </tr>
             </thead>
             <tbody>
+                {%~ block ems_table_body %}
                 {%~ for row in table.rows %}
                 <tr data-ems-table-row="{{ row.id }}">
                     {%~ if table.selectable %}
@@ -51,16 +52,25 @@
                 </tr>
                 {%~ else %}
                 <tr class="ems-table-empty">
-                    <td colspan="{{ table.columns|length + (table.selectable ? 1 : 0) }}" class="text-center text-body-secondary">{{ table.labels.info_empty }}</td>
+                    <td colspan="{{ table.columns|length + (table.selectable ? 1 : 0) }}" class="text-center text-body-secondary">{{ table.empty }}</td>
                 </tr>
                 {%~ endfor %}
+                {%~ endblock ems_table_body %}
             </tbody>
         </table>
     </div>
     <div class="ems-table-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="ems-table-info text-body-secondary" aria-live="polite" data-ems-table-info>{{ table.info }}</div>
         <nav aria-label="{{ table.labels.pagination }}" data-ems-table-pagination hidden>
-            <ul class="pagination pagination-sm mb-0"></ul>
+            <ul class="pagination pagination-sm mb-0">
+                {%~ block ems_table_pagination %}
+                {%~ for item in table.pages %}
+                <li class="page-item{{ item.active ? ' active' }}{{ item.page is null ? ' disabled' }}">
+                    <button type="button" class="page-link"{% if item.active %} aria-current="page"{% endif %}{% if item.page is null %} disabled{% else %} data-ems-table-page="{{ item.page }}"{% endif %}>{{ item.label }}</button>
+                </li>
+                {%~ endfor %}
+                {%~ endblock ems_table_pagination %}
+            </ul>
         </nav>
     </div>
 </div>

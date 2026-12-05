@@ -16,10 +16,13 @@
     ],
     "require": {
         "php": "^8.5",
+        "ext-intl": "*",
         "symfony/config": "7.4.*",
         "symfony/dependency-injection": "7.4.*",
+        "symfony/http-foundation": "7.4.*",
         "symfony/http-kernel": "7.4.*",
         "symfony/options-resolver": "7.4.*",
+        "symfony/routing": "7.4.*",
         "symfony/translation-contracts": "^3.6",
         "symfony/twig-bundle": "7.4.*",
         "twig/twig": "^3.8"

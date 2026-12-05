@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EMS\TableBundle;
 
+use EMS\TableBundle\Table\TableTypeInterface;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -24,5 +25,6 @@ final class EMSTableBundle extends AbstractBundle
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $container->import('../config/services.php');
+        $builder->registerForAutoconfiguration(TableTypeInterface::class)->addTag(TableTypeInterface::TAG);
     }
 }

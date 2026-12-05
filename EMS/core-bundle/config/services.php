@@ -50,6 +50,7 @@ use EMS\CoreBundle\Core\Revision\Task\TaskEventSubscriber;
 use EMS\CoreBundle\Core\Revision\Task\TaskMailer;
 use EMS\CoreBundle\Core\Revision\Task\TaskManager;
 use EMS\CoreBundle\Core\Submission\SubmissionExporter;
+use EMS\CoreBundle\Core\Table\DemoTableType;
 use EMS\CoreBundle\Core\UI\AjaxService;
 use EMS\CoreBundle\Core\UI\FlashMessageLogger;
 use EMS\CoreBundle\Core\UI\LayoutService;
@@ -160,6 +161,7 @@ use EMS\CoreBundle\Service\WebhookService;
 use EMS\CoreBundle\Service\WebhookSubscriptionService;
 use EMS\CoreBundle\Service\WysiwygProfileService;
 use EMS\CoreBundle\Service\WysiwygStylesSetService;
+use EMS\TableBundle\Table\TableTypeInterface;
 use Mcp\Server;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7Server\ServerRequestCreator;
@@ -319,6 +321,10 @@ return static function (ContainerConfigurator $container) {
             service('logger'),
         ])
         ->tag('emsco.entity.service', ['priority' => 42]);
+
+    $services->set('emsco.table.demo', DemoTableType::class)
+        ->args(['%ems_core.template_namespace%'])
+        ->tag(TableTypeInterface::TAG, ['name' => DemoTableType::NAME]);
 
     $services->set('emsco.data_table.type.collection', DataTableTypeCollection::class)
         ->args([tagged_iterator('emsco.datatable')]);

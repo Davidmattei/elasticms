@@ -21,14 +21,12 @@ final class TableConfigTest extends TestCase
         self::assertSame('users', $config->id);
         self::assertCount(1, $config->columns);
         self::assertSame('name', $config->columns[0]->key);
-        self::assertSame([], $config->data);
         self::assertSame(25, $config->pageSize);
         self::assertSame([10, 25, 50, 100], $config->pageSizes);
         self::assertTrue($config->searchable);
         self::assertFalse($config->selectable);
         self::assertNull($config->sort);
         self::assertSame(SortDirection::ASC, $config->sortDirection);
-        self::assertSame(['type' => TableConfig::SOURCE_ARRAY], $config->source);
     }
 
     public function testFullConfig(): void
@@ -36,22 +34,44 @@ final class TableConfigTest extends TestCase
         $config = TableConfig::fromArray([
             'id' => 'users',
             'columns' => [new Column('id', 'ID'), ['key' => 'created', 'sortable' => true, 'format' => 'date']],
-            'data' => (static function (): \Generator {
-                yield 'a' => ['id' => 1];
-                yield 'b' => ['id' => 2];
-            })(),
             'pageSize' => 15,
             'sort' => ['key' => 'created', 'direction' => 'desc'],
             'labels' => ['search' => 'Find'],
             'attr' => ['class' => 'table'],
         ]);
 
-        self::assertSame([['id' => 1], ['id' => 2]], $config->data);
         self::assertSame([10, 15, 25, 50, 100], $config->pageSizes);
         self::assertSame('created', $config->sort);
         self::assertSame(SortDirection::DESC, $config->sortDirection);
-        self::assertSame('created', $config->initialQuery()->sort);
-        self::assertSame(15, $config->initialQuery()->size);
+        self::assertSame('created', $config->query()->sort);
+        self::assertSame(SortDirection::DESC, $config->query()->direction);
+        self::assertSame(15, $config->query()->size);
+    }
+
+    public function testQueryFallsBackToDefaultsForInvalidValues(): void
+    {
+        $config = TableConfig::fromArray([
+            'id' => 'users',
+            'pageSize' => 10,
+            'sort' => ['key' => 'created', 'direction' => 'desc'],
+            'columns' => ['name', ['key' => 'created', 'sortable' => true], ['key' => 'title', 'sortable' => true]],
+        ]);
+
+        $query = $config->query(page: -3, size: 7, sort: 'name', direction: 'sideways', search: ' x ');
+        self::assertSame(1, $query->page);
+        self::assertSame(10, $query->size);
+        self::assertSame('created', $query->sort);
+        self::assertSame(SortDirection::DESC, $query->direction);
+        self::assertSame('x', $query->search);
+
+        $query = $config->query(size: 50, sort: 'title');
+        self::assertSame(50, $query->size);
+        self::assertSame('title', $query->sort);
+        self::assertSame(SortDirection::ASC, $query->direction, 'a new sort column starts ascending');
+
+        self::assertSame(SortDirection::DESC, $config->query(sort: 'title', direction: 'desc')->direction);
+        self::assertSame('', TableConfig::fromArray(['id' => 'a', 'columns' => ['name'], 'searchable' => false])->query(search: 'x')->search);
+        self::assertSame(255, \mb_strlen($config->query(search: \str_repeat('é', 300))->search));
     }
 
     public function testRowId(): void
@@ -90,12 +110,6 @@ final class TableConfigTest extends TestCase
     {
         $this->expectException(InvalidOptionsException::class);
         TableConfig::fromArray(['id' => 'users', 'columns' => ['name'], 'sort' => ['key' => 'name']]);
-    }
-
-    public function testUnknownSource(): void
-    {
-        $this->expectException(InvalidOptionsException::class);
-        TableConfig::fromArray(['id' => 'users', 'columns' => ['name'], 'source' => ['type' => 'dbal']]);
     }
 
     public function testUnknownOption(): void

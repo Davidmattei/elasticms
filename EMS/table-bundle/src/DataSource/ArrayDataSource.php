@@ -70,18 +70,31 @@ final readonly class ArrayDataSource implements DataSourceInterface
 
         $factor = SortDirection::DESC === $query->direction ? -1 : 1;
         $values = \array_map($column->sortValue(...), $rows);
+        $collator = self::collator();
 
-        \uksort($rows, static fn (int $a, int $b): int => $factor * self::compare($values[$a], $values[$b]) ?: $a <=> $b);
+        \uksort($rows, static fn (int $a, int $b): int => $factor * self::compare($collator, $values[$a], $values[$b]) ?: $a <=> $b);
 
         return $rows;
     }
 
-    private static function compare(int|float|string|null $a, int|float|string|null $b): int
+    /**
+     * Strings sort naturally ("item 2" before "item 10") and ignore case and accents ("élan" next to "Elan"), nulls last.
+     */
+    private static function compare(\Collator $collator, int|float|string|null $a, int|float|string|null $b): int
     {
         return match (true) {
             null === $a || null === $b => (null === $a) <=> (null === $b),
-            \is_string($a) || \is_string($b) => \strnatcasecmp((string) $a, (string) $b),
+            \is_string($a) || \is_string($b) => $collator->compare((string) $a, (string) $b) ?: 0,
             default => $a <=> $b,
         };
+    }
+
+    private static function collator(): \Collator
+    {
+        $collator = new \Collator(\Locale::getDefault());
+        $collator->setStrength(\Collator::PRIMARY);
+        $collator->setAttribute(\Collator::NUMERIC_COLLATION, \Collator::ON);
+
+        return $collator;
     }
 }

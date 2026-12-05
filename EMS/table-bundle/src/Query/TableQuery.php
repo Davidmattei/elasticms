@@ -22,6 +22,16 @@ final readonly class TableQuery
         $this->search = \trim($search);
     }
 
+    public function withPage(int $page): self
+    {
+        return new self($page, $this->size, $this->sort, $this->direction, $this->search);
+    }
+
+    public function withSearch(string $search): self
+    {
+        return new self($this->page, $this->size, $this->sort, $this->direction, $search);
+    }
+
     public function offset(): int
     {
         return ($this->page - 1) * $this->size;

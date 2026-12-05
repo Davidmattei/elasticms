@@ -12,20 +12,17 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 final readonly class TableConfig
 {
-    public const string SOURCE_ARRAY = 'array';
+    private const int SEARCH_MAX_LENGTH = 255;
 
     /**
      * @param list<Column>          $columns
-     * @param list<mixed>           $data
      * @param list<int>             $pageSizes
      * @param array<string, string> $labels
      * @param array<string, string> $attr
-     * @param array{type: string}   $source
      */
     private function __construct(
         public string $id,
         public array $columns,
-        public array $data,
         public int $pageSize,
         public array $pageSizes,
         public bool $searchable,
@@ -35,20 +32,18 @@ final readonly class TableConfig
         public SortDirection $sortDirection,
         public array $labels,
         public array $attr,
-        public array $source,
     ) {
     }
 
     /** @param array<string, mixed> $options */
     public static function fromArray(array $options): self
     {
-        /** @var array{id: string, columns: list<Column>, data: list<mixed>, pageSize: int, pageSizes: list<int>, searchable: bool, selectable: bool, rowId: ?string, sort: array{key: ?string, direction: SortDirection}, labels: array<string, string>, attr: array<string, string>, source: array{type: string}} $resolved */
+        /** @var array{id: string, columns: list<Column>, pageSize: int, pageSizes: list<int>, searchable: bool, selectable: bool, rowId: ?string, sort: array{key: ?string, direction: SortDirection}, labels: array<string, string>, attr: array<string, string>} $resolved */
         $resolved = self::resolver()->resolve($options);
 
         return new self(
             id: $resolved['id'],
             columns: $resolved['columns'],
-            data: $resolved['data'],
             pageSize: $resolved['pageSize'],
             pageSizes: $resolved['pageSizes'],
             searchable: $resolved['searchable'],
@@ -58,13 +53,35 @@ final readonly class TableConfig
             sortDirection: $resolved['sort']['direction'],
             labels: $resolved['labels'],
             attr: $resolved['attr'],
-            source: $resolved['source'],
         );
     }
 
-    public function initialQuery(): TableQuery
+    /**
+     * Builds a query from (untrusted) request values, falling back to the table defaults for invalid values.
+     */
+    public function query(int $page = 1, ?int $size = null, ?string $sort = null, ?string $direction = null, string $search = ''): TableQuery
     {
-        return new TableQuery(size: $this->pageSize, sort: $this->sort, direction: $this->sortDirection);
+        $column = $this->column($sort ?? '');
+        $sortKey = null !== $column && $column->sortable ? $column->key : null;
+
+        return new TableQuery(
+            page: $page,
+            size: null !== $size && \in_array($size, $this->pageSizes, true) ? $size : $this->pageSize,
+            sort: $sortKey ?? $this->sort,
+            direction: SortDirection::tryFrom($direction ?? '') ?? (null !== $sortKey && $sortKey !== $this->sort ? SortDirection::ASC : $this->sortDirection),
+            search: $this->searchable ? \mb_substr($search, 0, self::SEARCH_MAX_LENGTH) : '',
+        );
+    }
+
+    public function column(string $key): ?Column
+    {
+        foreach ($this->columns as $column) {
+            if ($column->key === $key) {
+                return $column;
+            }
+        }
+
+        return null;
     }
 
     public function rowId(int $index, mixed $row): string
@@ -84,7 +101,6 @@ final readonly class TableConfig
         $resolver
             ->setRequired(['id', 'columns'])
             ->setDefaults([
-                'data' => [],
                 'pageSize' => 25,
                 'pageSizes' => [10, 25, 50, 100],
                 'searchable' => true,
@@ -96,7 +112,6 @@ final readonly class TableConfig
             ->setAllowedTypes('id', 'string')
             ->setAllowedValues('id', static fn (string $id): bool => 1 === \preg_match('/^[A-Za-z][\w\-]*$/', $id))
             ->setAllowedTypes('columns', 'array')
-            ->setAllowedTypes('data', 'iterable')
             ->setAllowedTypes('pageSize', 'int')
             ->setAllowedValues('pageSize', static fn (int $size): bool => $size > 0)
             ->setAllowedTypes('pageSizes', 'int[]')
@@ -125,7 +140,6 @@ final readonly class TableConfig
 
                 return $columns;
             })
-            ->setNormalizer('data', static fn (Options $options, iterable $data): array => \is_array($data) ? \array_values($data) : \iterator_to_array($data, false))
             ->setNormalizer('pageSizes', static function (Options $options, array $sizes): array {
                 $sizes = \array_filter([...$sizes, $options['pageSize']], static fn (int $size): bool => $size > 0);
                 $sizes = \array_values(\array_unique($sizes));
@@ -150,11 +164,6 @@ final readonly class TableConfig
                         }
                         throw new InvalidOptionsException(\sprintf('Sort key "%s" is not a sortable column', $key));
                     });
-            })
-            ->setOptions('source', static function (OptionsResolver $source): void {
-                $source
-                    ->setDefaults(['type' => self::SOURCE_ARRAY])
-                    ->setAllowedValues('type', [self::SOURCE_ARRAY]);
             });
 
         return $resolver;

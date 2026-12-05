@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { EVENT_DRAW, EVENT_SELECTION, initTables } from '../src/index.js'
+import { EVENT_DRAW, EVENT_ERROR, EVENT_SELECTION, initTables } from '../src/index.js'
 
 const SNAPSHOT = resolve(
     dirname(fileURLToPath(import.meta.url)),
@@ -10,11 +10,14 @@ const SNAPSHOT = resolve(
 )
 
 let element
+let fetchMock
 
 const rowIds = () => [...element.querySelectorAll('tbody tr')].map((tr) => tr.dataset.emsTableRow)
 const info = () => element.querySelector('[data-ems-table-info]').textContent
 const pagination = () => element.querySelector('[data-ems-table-pagination]')
 const th = (key) => element.querySelector(`[data-ems-table-sort="${key}"]`).closest('th')
+const params = (call = -1) =>
+    Object.fromEntries(new URL(fetchMock.mock.calls.at(call)[0]).searchParams)
 const change = (input, value) => {
     if (typeof value === 'boolean') {
         input.checked = value
@@ -24,49 +27,72 @@ const change = (input, value) => {
     input.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
+const row = (id) =>
+    `<tr data-ems-table-row="${id}"><td class="ems-table-select"><input type="checkbox" value="${id}" data-ems-table-select></td><td>${id}</td></tr>`
+const pages = (current, count) =>
+    Array.from({ length: count }, (_, i) => i + 1)
+        .map((page) =>
+            page === current
+                ? `<li><button aria-current="page" data-ems-table-page="${page}">${page}</button></li>`
+                : `<li><button data-ems-table-page="${page}">${page}</button></li>`
+        )
+        .join('')
+
+function respond({
+    ids = ['u1'],
+    page = 1,
+    size = 2,
+    sort = 'created',
+    direction = 'desc',
+    search = '',
+    pageCount = 1
+} = {}) {
+    return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+            v: 2,
+            state: { page, size, sort, direction, search },
+            total: 3,
+            filtered: ids.length,
+            pageCount,
+            body: ids.map(row).join(''),
+            info: `server info ${page}`,
+            pagination: pages(page, pageCount)
+        })
+    }
+}
+
 beforeEach(() => {
     document.body.innerHTML = readFileSync(SNAPSHOT, 'utf8')
     element = document.getElementById('users')
+    fetchMock = vi.fn(async () => respond())
+    vi.stubGlobal('fetch', fetchMock)
 })
 
 afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
 })
 
 describe('initTables', () => {
-    it('enhances the server rendered table', () => {
+    it('enhances the server rendered table without fetching', () => {
+        const row = element.querySelector('tbody tr')
         const [table] = initTables()
 
         expect(element.emsTable).toBe(table)
-        expect(element.querySelector('[data-ems-table-toolbar]').hidden).toBe(false)
-        expect(rowIds()).toEqual(['u3', 'u2'])
-        expect(info()).toBe('Showing 1 to 2 of 3 rows')
-        expect(pagination().hidden).toBe(false)
-        expect(th('created').getAttribute('aria-sort')).toBe('descending')
-    })
-
-    it('keeps the server rendered cells', () => {
-        const serverHtml = element.querySelector('tbody').innerHTML.replace(/\s+/g, '')
-        initTables()
-
-        expect(element.querySelector('tbody').innerHTML.replace(/\s+/g, '')).toBe(serverHtml)
-    })
-
-    it('reuses the server rendered rows on init', () => {
-        const row = element.querySelector('tbody tr')
-        initTables()
-
+        expect(fetchMock).not.toHaveBeenCalled()
         expect(element.querySelector('tbody tr')).toBe(row)
-    })
-
-    it('renders the rows when the body is empty', () => {
-        element.querySelector('tbody').replaceChildren()
-        initTables()
-
+        expect(element.querySelector('[data-ems-table-toolbar]').hidden).toBe(false)
+        expect(pagination().hidden).toBe(false)
         expect(rowIds()).toEqual(['u3', 'u2'])
-        expect(element.querySelector('tbody td:nth-child(2)').innerHTML).toBe(
-            '<strong>Carol</strong> (u3, users)'
-        )
+        expect(table.state).toEqual({
+            page: 1,
+            size: 2,
+            sort: 'created',
+            direction: 'desc',
+            search: ''
+        })
     })
 
     it('is idempotent', () => {
@@ -81,164 +107,193 @@ describe('initTables', () => {
 
     it('skips an unsupported payload version and continues', () => {
         const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-        const other = document.createElement('div')
-        other.dataset.emsTable = JSON.stringify({ v: 2 })
-        document.body.prepend(other)
+        const legacy = document.createElement('div')
+        legacy.dataset.emsTable = JSON.stringify({ v: 1 })
+        document.body.prepend(legacy)
 
         expect(initTables()).toHaveLength(1)
         expect(error).toHaveBeenCalledOnce()
-        expect(other.emsTable).toBeUndefined()
         error.mockRestore()
     })
 })
 
-describe('sorting', () => {
-    it('toggles direction on the same column', () => {
-        initTables()
-        th('name').querySelector('button').click()
+describe('EmsTable', () => {
+    it('sends the token and state and swaps in the response', async () => {
+        const [table] = initTables()
+        await table.goTo(2)
 
-        expect(rowIds()).toEqual(['u1', 'u2'])
+        expect(fetchMock).toHaveBeenCalledOnce()
+        expect(fetchMock.mock.calls[0][0].pathname).toBe('/table/data')
+        expect(fetchMock.mock.calls[0][1].headers.Accept).toBe('application/json')
+        expect(params()).toEqual({
+            token: 'WyJ1c2VycyIsW11d.wWYDMx9oU0JIsvLqcORqXwIqWz2nTOo0YcY5KuAAi3c',
+            page: '2',
+            size: '2',
+            sort: 'created',
+            direction: 'desc'
+        })
+        expect(rowIds()).toEqual(['u1'])
+        expect(info()).toBe('server info 1')
+        expect(table.state.page).toBe(1)
+        expect(pagination().hidden).toBe(true)
+    })
+
+    it('sorts ascending first and toggles on the same column', async () => {
+        fetchMock.mockImplementation(async (url) => {
+            const { sort, direction } = Object.fromEntries(url.searchParams)
+            return respond({ sort, direction })
+        })
+        const [table] = initTables()
+
+        await table.sort('name')
+        expect(params()).toMatchObject({ sort: 'name', direction: 'asc', page: '1' })
         expect(th('name').getAttribute('aria-sort')).toBe('ascending')
         expect(th('created').hasAttribute('aria-sort')).toBe(false)
 
         th('name').querySelector('button').click()
-        expect(rowIds()).toEqual(['u3', 'u2'])
-        expect(th('name').getAttribute('aria-sort')).toBe('descending')
+        await vi.waitFor(() => expect(th('name').getAttribute('aria-sort')).toBe('descending'))
+        expect(params()).toMatchObject({ sort: 'name', direction: 'desc' })
     })
 
-    it('sorts null values last', () => {
-        initTables()
-        element.emsTable.setPageSize(10)
-        element.emsTable.sort('size', 'asc')
+    it('ignores non sortable columns', async () => {
+        const [table] = initTables()
+        await table.sort('active')
 
-        expect(rowIds()).toEqual(['u2', 'u1', 'u3'])
+        expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('ignores non sortable columns', () => {
-        initTables()
-        element.emsTable.sort('active')
-
-        expect(element.emsTable.state.sort).toBe('created')
-    })
-})
-
-describe('searching', () => {
-    it('filters after a debounce', () => {
+    it('searches after a debounce and resets to the first page', async () => {
         vi.useFakeTimers()
         initTables()
         const input = element.querySelector('[data-ems-table-search]')
-        input.value = 'BOB'
-        input.dispatchEvent(new Event('input', { bubbles: true }))
 
-        expect(rowIds()).toEqual(['u3', 'u2'])
-        vi.advanceTimersByTime(200)
+        input.value = 'a'
+        input.dispatchEvent(new Event('input'))
+        input.value = 'al'
+        input.dispatchEvent(new Event('input'))
+        expect(fetchMock).not.toHaveBeenCalled()
 
-        expect(rowIds()).toEqual(['u2'])
-        expect(info()).toBe('Showing 1 to 1 of 1 rows (filtered from 3 rows)')
-        expect(pagination().hidden).toBe(true)
+        await vi.advanceTimersByTimeAsync(250)
+        expect(fetchMock).toHaveBeenCalledOnce()
+        expect(params()).toMatchObject({ search: 'al', page: '1' })
     })
 
-    it('shows the no results label', () => {
+    it('navigates with the server rendered pagination buttons', async () => {
+        fetchMock.mockImplementation(async () => respond({ page: 2, pageCount: 2, ids: ['u1'] }))
         initTables()
-        element.emsTable.search('nobody')
-
-        expect(element.querySelector('tbody td').textContent).toBe('No matching rows found')
-        expect(element.querySelector('tbody td').colSpan).toBe(5)
-        expect(info()).toBe('No rows')
-    })
-
-    it('searches formatted values', () => {
-        initTables()
-        element.emsTable.search('1.5 kb')
-
-        expect(rowIds()).toEqual(['u1'])
-    })
-})
-
-describe('paging', () => {
-    it('navigates with the pagination buttons', () => {
-        initTables()
-        const buttons = [...pagination().querySelectorAll('button')]
-
-        expect(buttons.map((b) => b.textContent)).toEqual(['Previous', '1', '2', 'Next'])
-        expect(buttons[0].disabled).toBe(true)
 
         pagination().querySelector('[data-ems-table-page="2"]').click()
-        expect(rowIds()).toEqual(['u1'])
-        expect(info()).toBe('Showing 3 to 3 of 3 rows')
-        expect(pagination().querySelector('[aria-current="page"]').textContent).toBe('2')
+        await vi.waitFor(() => expect(rowIds()).toEqual(['u1']))
+
+        expect(params()).toMatchObject({ page: '2' })
+        expect(pagination().hidden).toBe(false)
+        expect(pagination().querySelector('[aria-current]').textContent).toBe('2')
     })
 
-    it('resets to the first page on a page size change', () => {
+    it('changes the page size', async () => {
+        fetchMock.mockImplementation(async () => respond({ size: 10 }))
         initTables()
-        element.emsTable.goTo(2)
+
         change(element.querySelector('[data-ems-table-page-size]'), '10')
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
 
-        expect(element.emsTable.state).toMatchObject({ page: 1, size: 10 })
-        expect(rowIds()).toEqual(['u3', 'u2', 'u1'])
-        expect(pagination().hidden).toBe(true)
+        expect(params()).toMatchObject({ size: '10', page: '1' })
     })
 
-    it('clamps out of range pages', () => {
-        initTables()
-        element.emsTable.goTo(99)
+    it('aborts the previous request and ignores its response', async () => {
+        let resolveFirst
+        fetchMock.mockImplementationOnce(
+            (url, { signal }) =>
+                new Promise((resolve, reject) => {
+                    resolveFirst = () => resolve(respond({ ids: ['stale'] }))
+                    signal.addEventListener('abort', () =>
+                        reject(new DOMException('Aborted', 'AbortError'))
+                    )
+                })
+        )
+        fetchMock.mockImplementationOnce(async () => respond({ ids: ['fresh'] }))
+        const [table] = initTables()
+        const errors = vi.fn()
+        element.addEventListener(EVENT_ERROR, errors)
 
-        expect(element.emsTable.state.page).toBe(2)
+        const first = table.goTo(2)
+        expect(element.querySelector('table').getAttribute('aria-busy')).toBe('true')
+        await table.goTo(3)
+        resolveFirst()
+        await first
+
+        expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+        expect(rowIds()).toEqual(['fresh'])
+        expect(errors).not.toHaveBeenCalled()
+        expect(element.querySelector('table').hasAttribute('aria-busy')).toBe(false)
     })
-})
 
-describe('selection', () => {
-    it('emits the selection and keeps it across pages', () => {
-        initTables()
+    it('dispatches an error event and keeps the rows on failure', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+        fetchMock.mockImplementation(async () => ({ ok: false, status: 403 }))
+        const [table] = initTables()
+        const listener = vi.fn()
+        element.addEventListener(EVENT_ERROR, listener)
+
+        await table.goTo(2)
+
+        expect(listener).toHaveBeenCalledOnce()
+        expect(listener.mock.calls[0][0].detail.error.message).toContain('HTTP 403')
+        expect(rowIds()).toEqual(['u3', 'u2'])
+        expect(element.querySelector('table').hasAttribute('aria-busy')).toBe(false)
+        error.mockRestore()
+    })
+
+    it('dispatches a draw event with the server counts', async () => {
+        const [table] = initTables()
+        const listener = vi.fn()
+        element.addEventListener(EVENT_DRAW, listener)
+
+        await table.refresh()
+
+        expect(listener).toHaveBeenCalledOnce()
+        expect(listener.mock.calls[0][0].detail).toMatchObject({
+            table,
+            page: 1,
+            total: 3,
+            filtered: 1,
+            pageCount: 1
+        })
+    })
+
+    it('keeps the selection across requests', async () => {
+        fetchMock.mockImplementation(async () => respond({ ids: ['u1', 'u3'] }))
+        const [table] = initTables()
         const listener = vi.fn()
         element.addEventListener(EVENT_SELECTION, listener)
 
         change(element.querySelector('[data-ems-table-select][value="u3"]'), true)
-        expect(listener.mock.lastCall[0].detail.selection).toEqual(['u3'])
+        expect(listener.mock.calls[0][0].detail.selection).toEqual(['u3'])
 
-        const selectAll = element.querySelector('[data-ems-table-select-all]')
-        expect(selectAll.indeterminate).toBe(true)
-
-        element.emsTable.goTo(2)
-        expect(selectAll.checked).toBe(false)
-        expect(selectAll.indeterminate).toBe(false)
-
-        element.emsTable.goTo(1)
+        await table.goTo(2)
         expect(element.querySelector('[data-ems-table-select][value="u3"]').checked).toBe(true)
+        expect(element.querySelector('[data-ems-table-select][value="u1"]').checked).toBe(false)
+        expect(element.querySelector('[data-ems-table-select-all]').indeterminate).toBe(true)
     })
 
     it('selects all visible rows', () => {
-        initTables()
+        const [table] = initTables()
+
         change(element.querySelector('[data-ems-table-select-all]'), true)
+        expect(table.selection).toEqual(['u3', 'u2'])
 
-        expect(element.emsTable.selection).toEqual(['u3', 'u2'])
-
-        element.emsTable.clearSelection()
-        expect(element.emsTable.selection).toEqual([])
+        table.clearSelection()
+        expect(table.selection).toEqual([])
         expect(element.querySelector('[data-ems-table-select-all]').checked).toBe(false)
-    })
-})
-
-describe('events and lifecycle', () => {
-    it('dispatches a draw event', () => {
-        const listener = vi.fn()
-        document.addEventListener(EVENT_DRAW, listener)
-        initTables()
-        element.emsTable.goTo(2)
-        document.removeEventListener(EVENT_DRAW, listener)
-
-        expect(listener).toHaveBeenCalledTimes(2)
-        expect(listener.mock.lastCall[0].detail).toMatchObject({ page: 2, total: 3, pageCount: 2 })
     })
 
     it('stops listening after destroy', () => {
-        initTables()
-        const table = element.emsTable
+        const [table] = initTables()
         table.destroy()
+
         th('name').querySelector('button').click()
 
+        expect(fetchMock).not.toHaveBeenCalled()
         expect(element.emsTable).toBeUndefined()
-        expect(table.state.sort).toBe('created')
-        expect(initTables()).toHaveLength(1)
     })
 })
