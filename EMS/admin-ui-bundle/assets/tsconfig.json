@@ -1,9 +1,8 @@
 {
   "compilerOptions": {
-      "target": "ES2022",
-      "useDefineForClassFields": true,
+      "target": "ES2024",
       "module": "ESNext",
-      "lib": ["ES2022", "DOM", "DOM.Iterable"],
+      "lib": ["ES2024", "DOM"],
       "skipLibCheck": true,
 
       /* Bundler mode */
@@ -17,6 +16,7 @@
       "noUnusedLocals": true,
       "noUnusedParameters": true,
       "noFallthroughCasesInSwitch": true,
+      "noImplicitOverride": true,
 
       "types": ["vite/client"],
 
@@ -24,5 +24,5 @@
           "@css/*": ["./css/*"]
       }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts", "vitest.config.ts"]
 }
