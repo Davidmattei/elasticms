@@ -93,8 +93,10 @@ function hasRemovableFormatting(editor: TiptapEditor): boolean {
 
     state.doc.nodesBetween(from, to, (node) => {
         if (found) return false
-        if (node.marks.some((m) => isRemovableMark(m.type.name))) found = true
-        else if (isRemovableNode(node, paragraphType)) found = true
+        found =
+            node.marks.some((m) => isRemovableMark(m.type.name)) ||
+            isRemovableNode(node, paragraphType)
+        return !found
     })
 
     return found

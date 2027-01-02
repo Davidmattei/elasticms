@@ -179,7 +179,7 @@ function openIframeDialog(editor: TiptapEditor): void {
                 const parsed = parseEmbedCode(textarea.value)
                 if (!parsed) {
                     error.hidden = false
-                    return false
+                    return
                 }
                 error.hidden = true
                 if (isEdit) {

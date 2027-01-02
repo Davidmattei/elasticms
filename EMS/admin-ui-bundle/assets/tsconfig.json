@@ -17,6 +17,7 @@
       "noUnusedParameters": true,
       "noFallthroughCasesInSwitch": true,
       "noImplicitOverride": true,
+      "noImplicitReturns": true,
 
       "types": ["vite/client"],
 

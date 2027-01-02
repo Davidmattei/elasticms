@@ -61,6 +61,7 @@ const TextStyle = TextStyleBase.extend({
                         ) {
                             tr.removeMark(pos, pos + node.nodeSize, this.type)
                         }
+                        return true
                     })
                     return true
                 }
